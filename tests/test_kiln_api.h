@@ -63,6 +63,7 @@ struct Kiln {
   // All tests share the components ESPHome generated, so start each one cold and idle
   Kiln() {
     this->request(HTTP_DELETE);
+    this->climate.set_deadband_thresholds(0, 0);
     this->set_temperature(20);
     this->climate.make_call().set_mode(esphome::climate::CLIMATE_MODE_HEAT).set_target_temperature(0).perform();
   }
@@ -167,6 +168,59 @@ TEST(step_waits_until_the_kiln_reaches_the_target) {
   CHECK(heater_level == 1);
   kiln.set_temperature(120);
   kiln.run(1);
+  CHECK(kiln.state()["step"] == 1);
+}
+
+// The PID lets the kiln settle anywhere in its deadband, these use the one from the example config
+TEST(hold_starts_when_the_kiln_settles_just_below_the_target) {
+  Kiln kiln;
+  kiln.climate.set_deadband_thresholds(-1.0, 0.5);
+  kiln.post(R"({"name":"below","schedule":[[3600,120,10],[3600,20,0]]})");
+  kiln.run(99);
+  kiln.set_temperature(118.5);
+  kiln.run_stalled(590);
+  CHECK(kiln.state()["step"] == 0);  // still holding
+  kiln.run_stalled(20);
+  CHECK(kiln.state()["step"] == 1);
+}
+
+TEST(hold_starts_when_the_kiln_settles_just_above_a_cooling_target) {
+  Kiln kiln;
+  kiln.climate.set_deadband_thresholds(-1.0, 0.5);
+  kiln.post(R"({"name":"above","schedule":[[3600,120,0],[3600,60,10],[3600,20,0]]})");
+  kiln.run(150);
+  CHECK(kiln.state()["step"] == 1);
+  kiln.set_temperature(61.75);
+  kiln.run_stalled(700);
+  CHECK(kiln.state()["step"] == 1);  // too far above
+  kiln.set_temperature(61.25);
+  kiln.run_stalled(610);
+  CHECK(kiln.state()["step"] == 2);
+}
+
+TEST(hold_does_not_start_too_far_below_the_target) {
+  Kiln kiln;
+  kiln.climate.set_deadband_thresholds(-1.0, 0.5);
+  kiln.post(R"({"name":"far","schedule":[[3600,120,10],[3600,20,0]]})");
+  kiln.run(97);
+  kiln.set_temperature(117.75);
+  kiln.run_stalled(700);
+  CHECK(kiln.state()["step"] == 0);
+  // An automation can change the deadband during a firing
+  kiln.climate.set_deadband_thresholds(-3.0, 3.0);
+  kiln.run_stalled(610);
+  CHECK(kiln.state()["step"] == 1);
+}
+
+TEST(hold_start_without_a_deadband) {
+  Kiln kiln;
+  kiln.post(R"({"name":"none","schedule":[[3600,120,10],[3600,20,0]]})");
+  kiln.run(97);
+  kiln.set_temperature(118.75);
+  kiln.run_stalled(700);
+  CHECK(kiln.state()["step"] == 0);
+  kiln.set_temperature(119.25);
+  kiln.run_stalled(610);
   CHECK(kiln.state()["step"] == 1);
 }
 

@@ -1,6 +1,7 @@
 #include "kiln_api.h"
 #include "esphome.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -11,6 +12,8 @@ static const char *TAG = "kiln_api_0.1.0";
 
 // largest request body in bytes, room for about 200 steps
 static const size_t MAX_BODY_SIZE = 4096;
+// degrees outside the PID deadband that still count as on target, the kiln can settle right at its edge
+static const float TARGET_MARGIN = 1.0f;
 
 void KilnApi::setup() {
   // the climate restores its last target after a reboot, but the schedule is gone
@@ -223,6 +226,10 @@ void KilnApi::update() {
     new_target = target;
   }
 
+  // the PID lets the kiln settle anywhere in its deadband, so it might never reach the exact target
+  const float reached_low = target + std::min(kiln_->get_threshold_low(), 0.0f) - TARGET_MARGIN;
+  const float reached_high = target + std::max(kiln_->get_threshold_high(), 0.0f) + TARGET_MARGIN;
+
   // check if target from step reached
   // TODO: check this with real temp or on PID state?
   // id(kiln).action == climate::CLIMATE_ACTION_IDLE
@@ -231,10 +238,10 @@ void KilnApi::update() {
     && (
       // heating step, target must equal new_target to make sure the time is long enough
       // otherwise might exit early when target target temperature is reached prematurely
-      (heating_step && kiln_->current_temperature >= target  && target == new_target)
+      (heating_step && kiln_->current_temperature >= reached_low && target == new_target)
       ||
       // cooling step
-      (!heating_step && kiln_->current_temperature <= target && target == new_target)
+      (!heating_step && kiln_->current_temperature <= reached_high && target == new_target)
     )
   ) {
     ESP_LOGI(TAG, "Target reached");
