@@ -1,0 +1,9 @@
+---
+# The test config without a max_temperature, `make -C tests` checks that it is refused
+packages:
+  base: !include test_kiln_api.yaml
+
+climate:
+  - id: !extend kiln
+    visual:
+      max_temperature: !remove

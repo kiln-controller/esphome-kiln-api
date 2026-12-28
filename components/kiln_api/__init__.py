@@ -1,6 +1,7 @@
 import esphome.config_validation as cv
 import esphome.codegen as cg
-from esphome.const import CONF_ID
+import esphome.final_validate as fv
+from esphome.const import CONF_ID, CONF_MAX_TEMPERATURE, CONF_VISUAL
 from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
 from esphome.components import web_server
 from esphome.components import web_server_base
@@ -22,6 +23,23 @@ CONFIG_SCHEMA = cv.Schema(
         ),
     },
 ).extend(cv.COMPONENT_SCHEMA)
+
+
+def _require_max_temperature(config):
+    # ESPHome defaults to 30 degrees, which would reject every schedule
+    full_config = fv.full_config.get()
+    path = full_config.get_path_for_id(config["kiln"])[:-1]
+    visual = full_config.get_config_for_path(path).get(CONF_VISUAL, {})
+    if CONF_MAX_TEMPERATURE not in visual:
+        raise cv.Invalid(
+            "kiln_api rejects schedules above this temperature, set max_temperature "
+            "to what your kiln can handle",
+            path=[cv.ROOT_CONFIG_PATH, *path, CONF_VISUAL],
+        )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _require_max_temperature
 
 
 async def to_code(config):

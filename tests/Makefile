@@ -7,6 +7,9 @@ PROGRAM := .esphome/build/kiln-test/.pioenvs/kiln-test/program
 .PHONY: test clean
 
 test:
+	# Without a max_temperature ESPHome uses 30 degrees, which rejects every firing
+	@$(ESPHOME) config test_no_max_temperature.yaml 2>&1 | grep "set max_temperature" \
+		|| { echo "FAIL a config without max_temperature is accepted"; exit 1; }
 	$(ESPHOME) compile test_kiln_api.yaml
 	rm -rf .esphome/prefs
 	# Twice, to test what the kiln does after a reboot during a schedule
