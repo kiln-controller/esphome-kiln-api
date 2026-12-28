@@ -1,5 +1,7 @@
 #include "kiln_api.h"
-#include "esphome.h"
+#include "esphome/components/json/json_util.h"
+#include "esphome/core/hal.h"
+#include "esphome/core/log.h"
 
 #include <algorithm>
 #include <cmath>
@@ -139,10 +141,6 @@ void KilnApi::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t l
 
 bool KilnApi::isRequestHandlerTrivial() const { return false; }
 
-RequestHandler::RequestHandler(KilnApi *parent) {
-  parent->set_request_handler(this);
-}
-
 void KilnApi::reset_progress() {
   this->schedule.clear();
   this->schedule_name = "";
@@ -186,8 +184,6 @@ std::string KilnApi::get_state() {
 
 // controlloop, called every second
 void KilnApi::update() {
-  // id(kiln).mode = climate::CLIMATE_MODE_OFF;
-  // id(kiln).action = climate::CLIMATE_ACTION_OFF;
   if (this->schedule.empty()) {
     return;
   }
@@ -237,8 +233,6 @@ void KilnApi::update() {
   const float reached_high = target + std::max(kiln_->get_threshold_high(), 0.0f) + TARGET_MARGIN;
 
   // check if target from step reached
-  // TODO: check this with real temp or on PID state?
-  // id(kiln).action == climate::CLIMATE_ACTION_IDLE
   if (
     this->remaining_hold < 0
     && (
@@ -284,12 +278,6 @@ void KilnApi::update() {
     kiln_->target_temperature = new_target;
   }
 }
-
-// std::string KilnApi::binary_sensor_json(binary_sensor::BinarySensor *obj, bool value, JsonDetail start_config) {
-//   return json::build_json([obj, value, start_config](JsonObject root) {
-//     set_json_state_value(root, obj, "binary_sensor-" + obj->get_object_id(), value ? "ON" : "OFF", value, start_config);
-//   });
-// }
 
 }  // namespace kiln_api
 }  // namespace esphome

@@ -4,7 +4,6 @@ import esphome.final_validate as fv
 from esphome.const import CONF_ID, CONF_MAX_TEMPERATURE, CONF_VISUAL
 from esphome.core import CORE
 from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
-from esphome.components import web_server
 from esphome.components import web_server_base
 from esphome.components.pid import climate
 

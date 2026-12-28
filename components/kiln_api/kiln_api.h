@@ -1,14 +1,15 @@
 #pragma once
 
+#include <array>
+#include <string>
+#include <vector>
+
 #include "esphome/core/component.h"
-#include "esphome/core/automation.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/components/pid/pid_climate.h"
 
 namespace esphome {
 namespace kiln_api {
-
-class RequestHandler;
 
 // https://github.com/esphome/esphome/blob/release/esphome/components/web_server_base/web_server_base.h
 class KilnApi : public PollingComponent, public AsyncWebHandler {
@@ -21,7 +22,6 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   // after the climate (DATA) restored its state, before the network is up
   float get_setup_priority() const override { return setup_priority::PROCESSOR; }
 
-  void set_request_handler(RequestHandler *handler) { handler_ = handler; };
   bool canHandle(AsyncWebServerRequest *request) const override;
   void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override;
   void handleRequest(AsyncWebServerRequest *request) override;
@@ -49,7 +49,6 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   web_server_base::WebServerBase *base_;
   AsyncEventSource kiln_state_{"/kiln/state"};
   pid::PIDClimate *kiln_;
-  RequestHandler *handler_;
 
   // runtime in seconds
   unsigned int runtime = 0;
@@ -63,11 +62,6 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   int current_step = 0;
   // remaining hold in seconds, negative means no hold
   int remaining_hold = -1;
-};
-
-class RequestHandler : public Trigger<AsyncWebServerRequest &, AsyncResponseStream &> {
- public:
-  explicit RequestHandler(KilnApi *parent);
 };
 
 }  // namespace kiln_api
