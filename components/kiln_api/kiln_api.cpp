@@ -177,6 +177,7 @@ std::string KilnApi::get_state() {
   return json::build_json([this](JsonObject root) {
     root["step"] = this->current_step;
     root["runtime"] = this->runtime;
+    root["remaining_hold"] = this->remaining_hold;
     root["start_temperature"] = this->schedule_start_temperature;
     root["temperature"] = this->kiln_->current_temperature;
     root["schedule"]["name"] = this->schedule_name;

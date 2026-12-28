@@ -457,6 +457,28 @@ TEST(state_has_the_fields_the_ui_reads) {
   CHECK(state["schedule"]["steps"][0][2] == 5);
 }
 
+TEST(state_has_the_remaining_hold) {
+  Kiln kiln;
+  CHECK(kiln.state()["remaining_hold"] == -1);
+  kiln.post(R"({"name":"hold","schedule":[[3600,120,10],[3600,20,0]]})");
+  kiln.run(60);
+  CHECK(kiln.state()["remaining_hold"] == -1);  // still heating
+  kiln.run(340);  // reaches the target after 100 s
+  CHECK_NEAR(kiln.state()["remaining_hold"].as<int>(), 300, 2);
+  kiln.run(310);
+  CHECK(kiln.state()["step"] == 1);
+  CHECK(kiln.state()["remaining_hold"] == -1);
+}
+
+TEST(stop_clears_the_remaining_hold) {
+  Kiln kiln;
+  kiln.post(R"({"name":"hold","schedule":[[3600,120,10]]})");
+  kiln.run(200);
+  CHECK(kiln.state()["remaining_hold"].as<int>() > 0);
+  kiln.request(HTTP_DELETE);
+  CHECK(kiln.state()["remaining_hold"] == -1);
+}
+
 static AsyncEventSource *find_event_source() {
   for (auto *handler : esphome::web_server_base::global_web_server_base->test_handlers) {
     if (auto *source = handler->test_event_source())
