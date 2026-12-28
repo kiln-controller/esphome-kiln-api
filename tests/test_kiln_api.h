@@ -479,6 +479,53 @@ TEST(stop_clears_the_remaining_hold) {
   CHECK(kiln.state()["remaining_hold"] == -1);
 }
 
+TEST(state_has_the_runtime_of_each_step) {
+  Kiln kiln;
+  CHECK(kiln.state()["step_runtimes"].is<JsonArray>());
+  CHECK(kiln.state()["step_runtimes"].size() == 0);
+  kiln.post(R"({"name":"steps","schedule":[[3600,120,0],[3600,220,10],[3600,20,0]]})");
+  kiln.run(60);
+  auto state = kiln.state();
+  CHECK(state["step_runtimes"].size() == 1);
+  CHECK(state["step_runtimes"][0] == 60);
+  // 100 s for the first step, 100 s and a hold of 600 s for the second
+  kiln.run(790);
+  state = kiln.state();
+  CHECK(state["step"] == 2);
+  CHECK(state["step_runtimes"].size() == 3);
+  CHECK_NEAR(state["step_runtimes"][0].as<int>(), 100, 3);
+  CHECK_NEAR(state["step_runtimes"][1].as<int>(), 700, 3);
+  int total = 0;
+  for (int runtime : state["step_runtimes"].as<JsonArray>())
+    total += runtime;
+  CHECK(total == state["runtime"].as<int>());
+}
+
+// With a very high ramp to heat as fast as possible, the kiln takes longer than planned
+TEST(step_runtimes_has_the_real_time_of_a_slow_step) {
+  Kiln kiln;
+  kiln.post(R"({"name":"slow","schedule":[[999999,120,0],[3600,200,0]]})");
+  kiln.run_stalled(1000);
+  kiln.set_temperature(120);
+  kiln.run(10);
+  auto state = kiln.state();
+  CHECK(state["step"] == 1);
+  CHECK_NEAR(state["step_runtimes"][0].as<int>(), 1000, 2);
+}
+
+TEST(step_runtimes_start_over_with_a_new_schedule) {
+  Kiln kiln;
+  kiln.post(R"({"name":"first","schedule":[[3600,120,0],[3600,200,0]]})");
+  kiln.run(150);
+  CHECK(kiln.state()["step_runtimes"].size() == 2);
+  kiln.post(R"({"name":"second","schedule":[[100,600,0]]})");
+  CHECK(kiln.state()["step_runtimes"].size() == 0);
+  kiln.run(5);
+  CHECK(kiln.state()["step_runtimes"][0] == 5);
+  kiln.request(HTTP_DELETE);
+  CHECK(kiln.state()["step_runtimes"].size() == 0);
+}
+
 static AsyncEventSource *find_event_source() {
   for (auto *handler : esphome::web_server_base::global_web_server_base->test_handlers) {
     if (auto *source = handler->test_event_source())

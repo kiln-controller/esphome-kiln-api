@@ -148,6 +148,7 @@ void KilnApi::reset_progress() {
   this->current_step = 0;
   this->remaining_hold = -1;
   this->runtime = 0;
+  this->step_runtimes.clear();
 }
 
 void KilnApi::start_schedule(const std::string &name, const std::vector<std::array<int, 3>> &steps) {
@@ -177,6 +178,7 @@ std::string KilnApi::get_state() {
   return json::build_json([this](JsonObject root) {
     root["step"] = this->current_step;
     root["runtime"] = this->runtime;
+    root["step_runtimes"] = this->step_runtimes;
     root["remaining_hold"] = this->remaining_hold;
     root["start_temperature"] = this->schedule_start_temperature;
     root["temperature"] = this->kiln_->current_temperature;
@@ -208,6 +210,8 @@ void KilnApi::update() {
 
   // update runtime seconds
   this->runtime++;
+  this->step_runtimes.resize(this->current_step + 1);
+  this->step_runtimes[this->current_step]++;
 
   // extract data
   int ramp = this->schedule[current_step][0];

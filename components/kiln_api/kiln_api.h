@@ -52,6 +52,8 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
 
   // runtime in seconds
   unsigned int runtime = 0;
+  // real runtime of each step in seconds, up to and including the current one
+  std::vector<int> step_runtimes;
   // starting temperature
   int schedule_start_temperature = 0;
   // schedule name
