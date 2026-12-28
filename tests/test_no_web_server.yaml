@@ -1,0 +1,40 @@
+---
+# A config without web_server, `make -C tests` checks that it is refused
+# For the ESP8266, because web_server is not available on the host platform
+esphome:
+  name: kiln-test
+
+esp8266:
+  board: d1_mini
+
+wifi:
+  ap: {}
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+kiln_api:
+
+sensor:
+  - platform: template
+    id: kiln_temperature
+
+output:
+  - platform: slow_pwm
+    id: heater
+    period: 15s
+    pin: D1
+
+climate:
+  - platform: pid
+    id: kiln
+    name: Kiln
+    sensor: kiln_temperature
+    default_target_temperature: 0
+    heat_output: heater
+    visual:
+      max_temperature: 1500
+    control_parameters:
+      kp: 1.0
