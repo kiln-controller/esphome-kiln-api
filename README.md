@@ -40,6 +40,15 @@ curl -X POST http://kiln.local/kiln/schedule \
 
 curl -X POST http://kiln.local/number/template_temp/set?value=101
 
+## Unit tests
+
+Builds the component with ESPHome's `host` platform and runs it on your computer with a
+simulated kiln. Needs a C++ compiler:
+```
+pip install esphome==2026.12.2
+make -C tests
+```
+
 ## Credits/Inspiration
 
 * [esphome/esphome](https://www.esphome.io/)

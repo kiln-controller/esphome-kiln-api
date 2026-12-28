@@ -1,0 +1,59 @@
+---
+# Builds the tests as a program for this computer, run with `make -C tests`
+esphome:
+  name: kiln-test
+  min_version: 2026.12.2
+  includes:
+    - test_kiln_api.h
+  on_boot:
+    priority: -100  # after all components
+    then:
+      - lambda: run_tests();
+      # Let the 10 second state interval pass on the real scheduler
+      - delay: 10500ms
+      - lambda: finish_tests();
+
+host:
+
+logger:
+  level: WARN
+
+# kiln_api relies on web_server to load this, which is not available on the host platform
+json:
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+  # Replaces ESPHome's web_server_base, which has no host version
+  - source:
+      type: local
+      path: components
+
+kiln_api:
+  id: kiln_api_id
+
+sensor:
+  - platform: template
+    id: kiln_temperature
+    update_interval: never
+
+output:
+  - platform: template
+    id: heater
+    type: float
+    write_action:
+      - lambda: heater_level = state;
+
+climate:
+  - platform: pid
+    id: kiln
+    name: Kiln
+    sensor: kiln_temperature
+    default_target_temperature: 0
+    heat_output: heater
+    visual:
+      min_temperature: 0
+      max_temperature: 1500
+    control_parameters:
+      kp: 1.0
