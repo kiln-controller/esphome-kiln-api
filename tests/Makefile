@@ -9,6 +9,8 @@ PROGRAM := .esphome/build/kiln-test/.pioenvs/kiln-test/program
 test:
 	$(ESPHOME) compile test_kiln_api.yaml
 	rm -rf .esphome/prefs
+	# Twice, to test what the kiln does after a reboot during a schedule
+	KILN_TEST_CRASH=1 ESPHOME_PREFDIR=.esphome/prefs $(PROGRAM)
 	ESPHOME_PREFDIR=.esphome/prefs $(PROGRAM)
 
 clean:

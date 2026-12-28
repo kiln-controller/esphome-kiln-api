@@ -5,12 +5,16 @@ esphome:
   min_version: 2026.12.2
   includes:
     - test_kiln_api.h
+  build_flags:
+    - -fsanitize=address
+    - -fsanitize-recover=address
   on_boot:
     priority: -100  # after all components
     then:
       - lambda: run_tests();
-      # Let the 10 second state interval pass on the real scheduler
-      - delay: 10500ms
+      # The scheduler first runs the 10 second state interval at a random moment within 5 seconds,
+      # so by now it ran exactly once
+      - delay: 5500ms
       - lambda: finish_tests();
 
 host:

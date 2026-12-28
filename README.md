@@ -46,7 +46,7 @@ Builds the component with ESPHome's `host` platform and runs it on your computer
 simulated kiln. Needs a C++ compiler:
 ```
 pip install esphome==2026.12.2
-make -C tests
+make -C tests/
 ```
 
 ## Credits/Inspiration

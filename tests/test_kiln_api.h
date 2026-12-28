@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -21,6 +22,12 @@ static std::vector<TestCase> &tests() {
   return list;
 }
 static int failures = 0;
+
+// AddressSanitizer reports memory errors here. It reports each code location only once per run, so
+// this is checked for the whole run instead of per test.
+static int memory_errors = 0;
+extern "C" const char *__asan_default_options() { return "halt_on_error=0"; }
+extern "C" void __asan_set_error_report_callback(void (*callback)(const char *));
 
 #define TEST(name) \
   static void name(); \
@@ -233,6 +240,99 @@ TEST(only_the_schedule_url_is_handled) {
   CHECK(!kiln.api.isRequestHandlerTrivial());  // or the server skips the body
 }
 
+// --- heater shutdown ---
+// The PID controller only updates the heater when the sensor publishes, so these check the heater
+// without a new reading, like with a broken thermocouple.
+
+TEST(stop_turns_the_heater_off_without_a_sensor_reading) {
+  Kiln kiln;
+  kiln.post(R"({"name":"stop","schedule":[[3600,1000,0]]})");
+  kiln.run_stalled(60);
+  CHECK(heater_level == 1);
+  kiln.request(HTTP_DELETE);
+  CHECK(heater_level == 0);
+  CHECK(kiln.climate.mode == esphome::climate::CLIMATE_MODE_OFF);
+}
+
+TEST(end_of_schedule_turns_the_heater_off_without_a_sensor_reading) {
+  Kiln kiln;
+  kiln.post(R"({"name":"end","schedule":[[3600,30,0]]})");
+  kiln.run_stalled(60);
+  kiln.set_temperature(30);
+  kiln.api.update();  // target reached
+  kiln.set_temperature(25);
+  CHECK(heater_level == 1);
+  kiln.api.update();  // schedule done
+  CHECK(!kiln.running());
+  CHECK(heater_level == 0);
+  CHECK(kiln.climate.mode == esphome::climate::CLIMATE_MODE_OFF);
+}
+
+TEST(post_turns_the_climate_on) {
+  Kiln kiln;
+  kiln.climate.make_call().set_mode(esphome::climate::CLIMATE_MODE_OFF).perform();
+  CHECK(kiln.post(R"({"name":"start","schedule":[[3600,1000,0]]})") == 200);
+  CHECK(kiln.climate.mode == esphome::climate::CLIMATE_MODE_HEAT);
+  kiln.run_stalled(60);
+  CHECK(heater_level == 1);
+}
+
+TEST(ramp_pauses_without_a_valid_temperature) {
+  Kiln kiln;
+  kiln.post(R"({"name":"nan","schedule":[[3600,1000,0]]})");
+  kiln.run(60);
+  const float target = kiln.climate.target_temperature;
+  kiln.set_temperature(NAN);
+  CHECK(heater_level == 0);
+  kiln.run_stalled(300);
+  CHECK_NEAR(kiln.climate.target_temperature, target, 0.01);
+  // Continues where it was once the sensor is back
+  kiln.set_temperature(target);
+  kiln.run(60);
+  CHECK_NEAR(kiln.climate.target_temperature, target + 60, 0.1);
+}
+
+// --- rejected schedules ---
+
+// Posts a body that must be refused, with and without a schedule running
+static void check_rejected(const std::string &body, int code) {
+  Kiln kiln;
+  kiln.climate.make_call().set_target_temperature(0).perform();
+  kiln.set_temperature(900);
+  auto request = kiln.request(HTTP_POST, body);
+  auto *response = request->test_response;
+  CHECK(response != nullptr && response->code == code);
+  if (response != nullptr)
+    CHECK(esphome::json::parse_json(response->body)["status"] == "error");
+  CHECK(!kiln.running());
+  CHECK(kiln.climate.target_temperature == 0);
+
+  kiln.set_temperature(20);
+  kiln.post(R"({"name":"running","schedule":[[3600,1000,0]]})");
+  kiln.run(60);
+  const float target = kiln.climate.target_temperature;
+  CHECK(kiln.post(body) == code);
+  auto state = kiln.state();
+  CHECK(state["schedule"]["name"] == "running");
+  CHECK(state["schedule"]["steps"].size() == 1);
+  CHECK(state["runtime"] == 60);
+  CHECK(kiln.climate.target_temperature == target);
+}
+
+TEST(malformed_json_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,)", 400); }
+TEST(empty_body_is_rejected) { check_rejected("", 400); }
+TEST(missing_schedule_is_rejected) { check_rejected(R"({"name":"bad"})", 400); }
+TEST(missing_name_is_rejected) { check_rejected(R"({"schedule":[[100,600,5]]})", 400); }
+
+// A step without a ramp never reaches its target. The UI adds new steps as [0,0,0].
+TEST(zero_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,1000,1],[0,0,0]]})", 400); }
+TEST(negative_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[-100,1000,1]]})", 400); }
+
+// The size comes from the client and the ESP8266 only has a few dozen kB of free memory
+TEST(oversized_body_is_rejected) {
+  check_rejected(R"({"name":")" + std::string(16384, 'x') + R"(","schedule":[[100,600,5]]})", 413);
+}
+
 // --- state events ---
 
 TEST(state_has_the_fields_the_ui_reads) {
@@ -268,8 +368,24 @@ static void check_state_event() {
   CHECK(esphome::json::parse_json(events->test_events[0].second)["schedule"].is<JsonObject>());
 }
 
+// --- reboot during a schedule ---
+
+// First run of the program: leaves the state of a firing behind and stops like a crash
+[[noreturn]] static void crash_while_firing() {
+  id(kiln).make_call().set_mode(esphome::climate::CLIMATE_MODE_HEAT).set_target_temperature(1000).perform();
+  _Exit(esphome::global_preferences->sync() ? 0 : 1);
+}
+
+// Second run, before other tests: the climate restores its target but the schedule is gone
+static void check_heater_off_after_reboot() {
+  CHECK(id(kiln).mode == esphome::climate::CLIMATE_MODE_OFF);
+  id(kiln_temperature).publish_state(900);
+  CHECK(heater_level == 0);
+}
+
 // --- entry points, called from test_kiln_api.yaml ---
 
+static int total_tests = 0;
 static int failed_tests = 0;
 
 static void run_test(const TestCase &test) {
@@ -277,17 +393,23 @@ static void run_test(const TestCase &test) {
   test.run();
   const bool passed = failures == before;
   printf("%s %s\n", passed ? "PASS" : "FAIL", test.name);
+  total_tests++;
   failed_tests += passed ? 0 : 1;
 }
 
 static void run_tests() {
+  __asan_set_error_report_callback([](const char *) { memory_errors++; });
+  if (getenv("KILN_TEST_CRASH") != nullptr)
+    crash_while_firing();
+  run_test({"heater_is_off_after_a_reboot", check_heater_off_after_reboot});
   for (const auto &test : tests())
     run_test(test);
 }
 
 [[noreturn]] static void finish_tests() {
   run_test({"state_is_pushed_every_10_seconds", check_state_event});
-  printf("%zu tests, %d failed\n", tests().size() + 1, failed_tests);
+  run_test({"no_memory_errors", [] { CHECK(memory_errors == 0); }});
+  printf("%d tests, %d failed\n", total_tests, failed_tests);
   fflush(stdout);
   _Exit(failed_tests == 0 ? 0 : 1);
 }
