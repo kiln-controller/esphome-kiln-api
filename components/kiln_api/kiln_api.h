@@ -33,6 +33,9 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   // return json to sent as event
   std::string get_state();
 
+  // send the state to all connected clients
+  void send_state();
+
   // replace the running schedule, only call this from the main loop
   void start_schedule(const std::string &name, const std::vector<std::array<int, 3>> &steps);
 

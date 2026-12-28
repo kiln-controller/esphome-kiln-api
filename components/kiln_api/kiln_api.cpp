@@ -23,7 +23,9 @@ void KilnApi::setup() {
   base_->add_handler(&this->kiln_state_);
 
   // push state every 10s
-  this->set_interval(10000, [this]() { this->kiln_state_.send(this->get_state().c_str(), "state", millis(), 30000); });
+  this->set_interval(10000, [this]() { this->send_state(); });
+  // and to a new client, which is added after this callback so it has to be deferred
+  this->kiln_state_.onConnect([this](AsyncEventSourceClient *client) { this->defer([this]() { this->send_state(); }); });
 }
 
 void KilnApi::dump_config() {
@@ -165,6 +167,10 @@ void KilnApi::start_schedule(const std::string &name, const std::vector<std::arr
 void KilnApi::turn_off() {
   // only a mode change turns the output off directly, a new target waits for the next sensor reading
   kiln_->make_call().set_mode(climate::CLIMATE_MODE_OFF).set_target_temperature(0).perform();
+}
+
+void KilnApi::send_state() {
+  this->kiln_state_.send(this->get_state().c_str(), "state", millis(), 30000);
 }
 
 std::string KilnApi::get_state() {

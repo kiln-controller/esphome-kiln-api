@@ -2,6 +2,7 @@
 // Test replacement for web_server_base and the ESPAsyncWebServer 3.12.1 types kiln_api uses.
 // Members starting with test_ do not exist in the real classes.
 
+#include <functional>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -84,6 +85,8 @@ class AsyncWebHandler {
   virtual AsyncEventSource *test_event_source() { return nullptr; }  // ESPHome builds without RTTI
 };
 
+class AsyncEventSourceClient {};
+
 class AsyncEventSource : public AsyncWebHandler {
  public:
   explicit AsyncEventSource(const char *url) : test_url(url) {}
@@ -91,7 +94,10 @@ class AsyncEventSource : public AsyncWebHandler {
     this->test_events.emplace_back(event != nullptr ? event : "", message);
   }
 
+  void onConnect(std::function<void(AsyncEventSourceClient *)> callback) { this->test_on_connect = callback; }
+
   AsyncEventSource *test_event_source() override { return this; }
+  std::function<void(AsyncEventSourceClient *)> test_on_connect;
   std::string test_url;
   std::vector<std::pair<std::string, std::string>> test_events;
 };

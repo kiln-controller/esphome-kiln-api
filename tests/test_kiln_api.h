@@ -457,13 +457,38 @@ TEST(state_has_the_fields_the_ui_reads) {
   CHECK(state["schedule"]["steps"][0][2] == 5);
 }
 
-// Runs last, once the real scheduler ran the state interval
-static void check_state_event() {
-  AsyncEventSource *events = nullptr;
+static AsyncEventSource *find_event_source() {
   for (auto *handler : esphome::web_server_base::global_web_server_base->test_handlers) {
     if (auto *source = handler->test_event_source())
-      events = source;
+      return source;
   }
+  return nullptr;
+}
+
+TEST(state_is_sent_when_a_page_connects) {
+  Kiln kiln;
+  kiln.post(R"({"name":"connect","schedule":[[100,600,5]]})");
+  auto *events = find_event_source();
+  CHECK(events != nullptr && events->test_on_connect);
+  if (events == nullptr || !events->test_on_connect)
+    return;
+  const size_t before = events->test_events.size();
+  AsyncEventSourceClient client;
+  events->test_on_connect(&client);
+  // The web server adds the client after the callback, so an event sent right away would miss it
+  CHECK(events->test_events.size() == before);
+  esphome::App.scheduler.call(esphome::millis());
+  CHECK(events->test_events.size() == before + 1);
+  if (events->test_events.size() != before + 1)
+    return;
+  CHECK(events->test_events.back().first == "state");
+  CHECK(esphome::json::parse_json(events->test_events.back().second)["schedule"]["name"] == "connect");
+  events->test_events.pop_back();  // state_is_pushed_every_10_seconds counts the events
+}
+
+// Runs last, once the real scheduler ran the state interval
+static void check_state_event() {
+  AsyncEventSource *events = find_event_source();
   CHECK(events != nullptr);
   if (events == nullptr)
     return;
