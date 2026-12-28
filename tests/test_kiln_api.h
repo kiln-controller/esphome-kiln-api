@@ -79,6 +79,7 @@ struct Kiln {
       this->api.handleBody(request.get(), reinterpret_cast<uint8_t *>(&body[index]), len, index, body.size());
     }
     this->api.handleRequest(request.get());
+    esphome::App.scheduler.call(esphome::millis());  // run what the handler deferred to the main loop
     return request;
   }
   int post(const std::string &body, size_t chunk_size = 1460) {
@@ -350,7 +351,7 @@ TEST(state_has_the_fields_the_ui_reads) {
   CHECK(state["schedule"]["steps"][0][2] == 5);
 }
 
-// Runs last, once the real scheduler passed the 10 second interval
+// Runs last, once the real scheduler ran the state interval
 static void check_state_event() {
   AsyncEventSource *events = nullptr;
   for (auto *handler : esphome::web_server_base::global_web_server_base->test_handlers) {

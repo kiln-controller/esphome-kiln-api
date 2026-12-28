@@ -13,6 +13,9 @@ The most important piece is the climate component with the `kiln` id, that is wh
 this module interacts with. How you then implement the `sensor` and `heat_output`
 doesn't really matter.
 
+Do keep a `timeout` filter on the sensor, like in the example. A broken thermocouple stops
+sending readings and without the filter the heater stays at its last output.
+
 If there is some interest I might make some prefabbed PCB's, thumbs up this issue
 if interested [#1](https://github.com/kiln-controller/esphome-kiln-api/issues/1)
 

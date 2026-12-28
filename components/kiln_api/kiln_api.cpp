@@ -1,6 +1,8 @@
 #include "kiln_api.h"
 #include "esphome.h"
 
+#include <cmath>
+
 namespace esphome {
 namespace kiln_api {
 
@@ -37,8 +39,9 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
   } else if (request->method() == HTTP_DELETE) {
     // cancel current run and shutdown kiln
     ESP_LOGI(TAG, "Cancelled schedule %s, shutdown kiln", this->schedule_name.c_str());
-    kiln_->target_temperature = 0;
     this->reset_progress();
+    // requests are not handled in the main loop, climate calls have to be
+    this->defer([this]() { this->turn_off(); });
     request->send(200, "application/json", "{\"status\": \"ok\"}");
 
   } else if (request->method() == HTTP_POST) {
@@ -61,6 +64,13 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
             copyArray(step, s);
             this->schedule.push_back(std::to_array(s));
           }
+          // the climate is off after a previous schedule
+          this->defer([this]() {
+            kiln_->make_call()
+                .set_mode(climate::CLIMATE_MODE_HEAT)
+                .set_target_temperature(kiln_->current_temperature)
+                .perform();
+          });
         } else {
           request->send(500, "application/json", "{\"status\": \"error\", \"reason: \"missing name or schedule key in JSON\"}");
         }
@@ -108,6 +118,11 @@ void KilnApi::reset_progress() {
   this->runtime = 0;
 }
 
+void KilnApi::turn_off() {
+  // only a mode change turns the output off directly, a new target waits for the next sensor reading
+  kiln_->make_call().set_mode(climate::CLIMATE_MODE_OFF).set_target_temperature(0).perform();
+}
+
 std::string KilnApi::get_state() {
   return json::build_json([this](JsonObject root) {
     root["step"] = this->current_step;
@@ -130,8 +145,14 @@ void KilnApi::update() {
   // shutdown kiln when last step done
   if(this->current_step >= this->schedule.size()) {
     ESP_LOGI(TAG, "Shutdown kiln");
-    kiln_->target_temperature = 0;
+    this->turn_off();
     this->reset_progress();
+    return;
+  }
+
+  // the heater is off without a valid temperature, wait instead of running ahead of the kiln
+  if (std::isnan(kiln_->current_temperature)) {
+    ESP_LOGD(TAG, "No valid temperature, schedule paused");
     return;
   }
 

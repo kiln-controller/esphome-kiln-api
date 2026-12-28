@@ -34,6 +34,9 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   // reset kiln to ready state
   void reset_progress();
 
+  // turn the heater off, also without a working temperature sensor
+  void turn_off();
+
  protected:
   web_server_base::WebServerBase *base_;
   AsyncEventSource kiln_state_{"/kiln/state"};

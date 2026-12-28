@@ -58,6 +58,9 @@ sensor:
     id: kiln_temperature
     cs_pin: D5
     update_interval: 1s
+    filters:
+      # DO NOT REMOVE: turns the heater off when the thermocouple stops working
+      - timeout: 10s
 
 climate:
   - platform: pid
