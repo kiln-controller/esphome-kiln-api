@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Opens a pull request for each ESPHome release, its branch triggers the compile workflow
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: daily

@@ -1,0 +1,30 @@
+name: ESPHome
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r requirements.txt
+
+      # The example uses the component from the main branch on GitHub
+      - name: Use the component from this checkout
+        run: |
+          sed -i 's|source: github://kiln-controller/esphome-kiln-api@main|source: components|' example_kiln_api.yml
+          grep 'source: components' example_kiln_api.yml
+
+      - name: Compile the example
+        run: esphome compile example_kiln_api.yml
