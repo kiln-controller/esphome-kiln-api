@@ -2,6 +2,7 @@
 #include "esphome.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace esphome {
 namespace kiln_api {
@@ -41,10 +42,12 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
 
   } else if (request->method() == HTTP_DELETE) {
     // cancel current run and shutdown kiln
-    ESP_LOGI(TAG, "Cancelled schedule %s, shutdown kiln", this->schedule_name.c_str());
-    this->reset_progress();
-    // requests are not handled in the main loop, climate calls have to be
-    this->defer([this]() { this->turn_off(); });
+    // requests are not handled in the main loop, changes to the schedule and climate have to be
+    this->defer([this]() {
+      ESP_LOGI(TAG, "Cancelled schedule %s, shutdown kiln", this->schedule_name.c_str());
+      this->turn_off();
+      this->reset_progress();
+    });
     request->send(200, "application/json", "{\"status\": \"ok\"}");
 
   } else if (request->method() == HTTP_POST) {
@@ -53,42 +56,32 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
       return;
     }
 
-    // reset current progress
-    this->reset_progress();
-
-    // set the target temperature to the current temperature for the update loop to start at the right temp
-    kiln_->target_temperature = kiln_->current_temperature;
-    // set the schedule start temperature to the current
-    this->schedule_start_temperature = kiln_->target_temperature;
-
-    if (request->_tempObject != NULL) {
-      // https://github.com/esphome/esphome/blob/95e45dc12c9e313cbb5787978b3e067f581c76c9/esphome/components/mqtt/mqtt_client.cpp#L413
-      json::parse_json(std::string((char *)request->_tempObject), [&](JsonObject x) -> bool {
-        if (x["name"].is<JsonVariant>() && x["schedule"].is<JsonVariant>()) {
-          this->schedule_name.assign(x["name"].as<std::string>());
-          JsonArrayConst parsed = x["schedule"].as<JsonArrayConst>();
-          for(JsonVariantConst step : parsed) {
-            int s[3];
-            copyArray(step, s);
-            this->schedule.push_back(std::to_array(s));
-          }
-          // the climate is off after a previous schedule
-          this->defer([this]() {
-            kiln_->make_call()
-                .set_mode(climate::CLIMATE_MODE_HEAT)
-                .set_target_temperature(kiln_->current_temperature)
-                .perform();
-          });
-        } else {
-          request->send(500, "application/json", "{\"status\": \"error\", \"reason: \"missing name or schedule key in JSON\"}");
+    // check everything before the running schedule is replaced
+    std::string name;
+    std::vector<std::array<int, 3>> steps;
+    const char *body = (const char *) request->_tempObject;
+    bool valid = body != NULL && json::parse_json((const uint8_t *) body, strlen(body), [&](JsonObject x) -> bool {
+      if (!x["name"].is<const char *>()) {
+        return false;
+      }
+      name = x["name"].as<std::string>();
+      for (JsonVariantConst step : x["schedule"].as<JsonArrayConst>()) {
+        if (step.size() != 3 || !step[0].is<float>() || !step[1].is<float>() || !step[2].is<float>()) {
+          return false;
         }
-        return true;
-      });
-      ESP_LOGI(TAG, "Starting schedule %s, heating kiln", this->schedule_name.c_str());
-      request->send(200, "application/json", "{\"status\": \"ok\"}");
-    } else { // no _tempObject
-      request->send(500, "application/json", "{\"status\": \"error\", \"reason: \"invalid JSON body\"}");
+        steps.push_back({step[0].as<int>(), step[1].as<int>(), step[2].as<int>()});
+      }
+      return !steps.empty();
+    });
+    if (!valid) {
+      ESP_LOGW(TAG, "Rejected invalid schedule");
+      request->send(400, "application/json",
+                    "{\"status\": \"error\", \"reason\": \"expected a name and a schedule with [ramp, target, hold] steps\"}");
+      return;
     }
+
+    this->defer([this, name, steps]() { this->start_schedule(name, steps); });
+    request->send(200, "application/json", "{\"status\": \"ok\"}");
   } else {  // unsupported method
     request->send(405);
   }
@@ -131,6 +124,19 @@ void KilnApi::reset_progress() {
   this->current_step = 0;
   this->remaining_hold = -1;
   this->runtime = 0;
+}
+
+void KilnApi::start_schedule(const std::string &name, const std::vector<std::array<int, 3>> &steps) {
+  ESP_LOGI(TAG, "Starting schedule %s, heating kiln", name.c_str());
+  this->reset_progress();
+  this->schedule_name = name;
+  this->schedule = steps;
+  this->schedule_start_temperature = kiln_->current_temperature;
+  // start from the current temperature, the climate is off after a previous schedule
+  kiln_->make_call()
+      .set_mode(climate::CLIMATE_MODE_HEAT)
+      .set_target_temperature(kiln_->current_temperature)
+      .perform();
 }
 
 void KilnApi::turn_off() {

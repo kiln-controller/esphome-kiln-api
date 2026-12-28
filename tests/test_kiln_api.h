@@ -325,6 +325,10 @@ TEST(malformed_json_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[
 TEST(empty_body_is_rejected) { check_rejected("", 400); }
 TEST(missing_schedule_is_rejected) { check_rejected(R"({"name":"bad"})", 400); }
 TEST(missing_name_is_rejected) { check_rejected(R"({"schedule":[[100,600,5]]})", 400); }
+TEST(empty_schedule_is_rejected) { check_rejected(R"({"name":"bad","schedule":[]})", 400); }
+TEST(incomplete_step_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,600,5],[100]]})", 400); }
+// The UI can send null for an input that is left empty
+TEST(step_with_null_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,null,5]]})", 400); }
 
 // A step without a ramp never reaches its target. The UI adds new steps as [0,0,0].
 TEST(zero_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,1000,1],[0,0,0]]})", 400); }
