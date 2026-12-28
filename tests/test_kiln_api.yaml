@@ -11,11 +11,11 @@ esphome:
   on_boot:
     priority: -100  # after all components
     then:
-      - lambda: run_tests();
+      - lambda: start_tests();
       # The scheduler first runs the 10 second state interval at a random moment within 5 seconds,
-      # so by now it ran exactly once
+      # so after this it ran exactly once and not again during the tests
       - delay: 5500ms
-      - lambda: finish_tests();
+      - lambda: run_tests();
 
 host:
 

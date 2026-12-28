@@ -57,6 +57,7 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
       ESP_LOGI(TAG, "Cancelled schedule %s, shutdown kiln", this->schedule_name.c_str());
       this->turn_off();
       this->reset_progress();
+      this->send_state();
     });
     request->send(200, "application/json", "{\"status\": \"ok\"}");
 
@@ -160,6 +161,7 @@ void KilnApi::start_schedule(const std::string &name, const std::vector<std::arr
       .set_mode(climate::CLIMATE_MODE_HEAT)
       .set_target_temperature(kiln_->current_temperature)
       .perform();
+  this->send_state();
 }
 
 void KilnApi::turn_off() {
@@ -193,6 +195,7 @@ void KilnApi::update() {
     ESP_LOGI(TAG, "Shutdown kiln");
     this->turn_off();
     this->reset_progress();
+    this->send_state();
     return;
   }
 

@@ -483,10 +483,39 @@ TEST(state_is_sent_when_a_page_connects) {
     return;
   CHECK(events->test_events.back().first == "state");
   CHECK(esphome::json::parse_json(events->test_events.back().second)["schedule"]["name"] == "connect");
-  events->test_events.pop_back();  // state_is_pushed_every_10_seconds counts the events
 }
 
-// Runs last, once the real scheduler ran the state interval
+TEST(state_is_sent_when_the_schedule_changes) {
+  Kiln kiln;
+  auto *events = find_event_source();
+  CHECK(events != nullptr);
+  if (events == nullptr)
+    return;
+  auto last_schedule = [&]() -> std::string {
+    return esphome::json::parse_json(events->test_events.back().second)["schedule"]["name"];
+  };
+  size_t count = events->test_events.size();
+  kiln.post(R"({"name":"change","schedule":[[3600,25,0]]})");
+  CHECK(events->test_events.size() == count + 1);
+  CHECK(last_schedule() == "change");
+
+  count = events->test_events.size();
+  kiln.post(R"({"name":"rejected","schedule":[]})");
+  CHECK(events->test_events.size() == count);
+
+  kiln.request(HTTP_DELETE);
+  CHECK(events->test_events.size() == count + 1);
+  CHECK(last_schedule() == "");
+
+  kiln.post(R"({"name":"finish","schedule":[[3600,25,0]]})");
+  count = events->test_events.size();
+  kiln.run(10);
+  CHECK(!kiln.running());
+  CHECK(events->test_events.size() == count + 1);
+  CHECK(last_schedule() == "");
+}
+
+// Runs before the other tests send events, once the real scheduler ran the state interval
 static void check_state_event() {
   AsyncEventSource *events = find_event_source();
   CHECK(events != nullptr);
@@ -529,17 +558,17 @@ static void run_test(const TestCase &test) {
   failed_tests += passed ? 0 : 1;
 }
 
-static void run_tests() {
+static void start_tests() {
   __asan_set_error_report_callback([](const char *) { memory_errors++; });
   if (getenv("KILN_TEST_CRASH") != nullptr)
     crash_while_firing();
   run_test({"heater_is_off_after_a_reboot", check_heater_off_after_reboot});
-  for (const auto &test : tests())
-    run_test(test);
 }
 
-[[noreturn]] static void finish_tests() {
+[[noreturn]] static void run_tests() {
   run_test({"state_is_pushed_every_10_seconds", check_state_event});
+  for (const auto &test : tests())
+    run_test(test);
   run_test({"no_memory_errors", [] { CHECK(memory_errors == 0); }});
   printf("%d tests, %d failed\n", total_tests, failed_tests);
   fflush(stdout);
