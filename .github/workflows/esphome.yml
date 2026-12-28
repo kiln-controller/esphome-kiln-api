@@ -28,3 +28,20 @@ jobs:
 
       - name: Compile the example
         run: esphome compile example_kiln_api.yml
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r requirements.txt
+
+      - name: Run the tests
+        run: make -C tests

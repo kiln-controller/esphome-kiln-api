@@ -57,7 +57,7 @@ curl -X POST http://kiln.local/number/template_temp/set?value=101
 Builds the component with ESPHome's `host` platform and runs it on your computer with a
 simulated kiln. Needs a C++ compiler:
 ```
-pip install esphome==2026.12.2
+pip install -r requirements.txt
 make -C tests/
 ```
 
