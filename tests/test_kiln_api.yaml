@@ -22,9 +22,6 @@ host:
 logger:
   level: WARN
 
-# kiln_api relies on web_server to load this, which is not available on the host platform
-json:
-
 external_components:
   - source:
       type: local

@@ -7,7 +7,7 @@ from esphome.components import web_server
 from esphome.components import web_server_base
 from esphome.components.pid import climate
 
-AUTO_LOAD = ["web_server_base", "pid"]
+AUTO_LOAD = ["json", "web_server_base", "pid"]
 
 kiln_api_ns = cg.esphome_ns.namespace("kiln_api")
 KilnApiHandler = kiln_api_ns.class_("KilnApi", cg.Component)
