@@ -226,6 +226,8 @@ void KilnApi::update() {
   ) {
     ESP_LOGI(TAG, "Target reached");
     if (hold > 0) {
+      // the hold returns before the target is set below, a kiln that started hotter still has its old target
+      kiln_->target_temperature = new_target;
       // set seconds to hold
       this->remaining_hold = hold * 60;
       ESP_LOGI(TAG, "Hold started, duration: %ih %im %is", this->remaining_hold/3600, (this->remaining_hold % 3600) /60, this->remaining_hold % 60);

@@ -131,6 +131,22 @@ TEST(hold_keeps_the_target_for_its_duration) {
   CHECK(kiln.state()["step"] == 1);
 }
 
+// For example when a schedule is started again after a reset
+TEST(hold_uses_the_step_target_when_the_kiln_starts_hotter) {
+  Kiln kiln;
+  kiln.set_temperature(600);
+  kiln.post(R"({"name":"hot","schedule":[[100,500,60],[100,700,0]]})");
+  kiln.run_stalled(60);
+  CHECK(kiln.climate.target_temperature == 500);
+  CHECK(heater_level == 0);
+  // The heater keeps the target of the step once the kiln cooled down to it
+  kiln.set_temperature(499);
+  CHECK(heater_level == 1);
+  kiln.run(3500);
+  CHECK(kiln.state()["step"] == 0);
+  CHECK(kiln.climate.target_temperature == 500);
+}
+
 TEST(cooling_follows_the_ramp) {
   Kiln kiln;
   kiln.set_temperature(499);
