@@ -62,6 +62,8 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
     // check everything before the running schedule is replaced
     std::string name;
     std::vector<std::array<int, 3>> steps;
+    const float max_temperature = kiln_->get_traits().get_visual_max_temperature();
+    bool too_hot = false;
     const char *body = (const char *) request->_tempObject;
     bool valid = body != NULL && json::parse_json((const uint8_t *) body, strlen(body), [&](JsonObject x) -> bool {
       if (!x["name"].is<const char *>()) {
@@ -76,10 +78,21 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
         if (step[0].as<int>() <= 0) {
           return false;
         }
+        // compared as float, a huge number does not fit in an int
+        if (step[1].as<float>() > max_temperature) {
+          too_hot = true;
+          return false;
+        }
         steps.push_back({step[0].as<int>(), step[1].as<int>(), step[2].as<int>()});
       }
       return !steps.empty();
     });
+    if (too_hot) {
+      ESP_LOGW(TAG, "Rejected schedule, target above the max_temperature of %.0f°C", max_temperature);
+      request->send(400, "application/json",
+                    "{\"status\": \"error\", \"reason\": \"target above the max_temperature of the climate\"}");
+      return;
+    }
     if (!valid) {
       ESP_LOGW(TAG, "Rejected invalid schedule");
       request->send(400, "application/json",

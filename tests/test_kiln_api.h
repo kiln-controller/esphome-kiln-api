@@ -352,6 +352,18 @@ TEST(negative_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[-
 // Steps are stored as whole numbers, so this would become 0
 TEST(ramp_below_one_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[0.5,1000,1]]})", 400); }
 
+// The climate in test_kiln_api.yaml has a max_temperature of 1500
+TEST(target_above_the_maximum_is_rejected) {
+  check_rejected(R"({"name":"bad","schedule":[[100,600,5],[100,1501,5]]})", 400);
+}
+// Does not fit in an int, which turns it into 0
+TEST(huge_target_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,99999999999,5]]})", 400); }
+TEST(target_at_the_maximum_is_accepted) {
+  Kiln kiln;
+  CHECK(kiln.post(R"({"name":"max","schedule":[[100,1500,5]]})") == 200);
+  CHECK(kiln.running());
+}
+
 // The size comes from the client and the ESP8266 only has a few dozen kB of free memory
 TEST(oversized_body_is_rejected) {
   check_rejected(R"({"name":")" + std::string(16384, 'x') + R"(","schedule":[[100,600,5]]})", 413);

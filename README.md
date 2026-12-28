@@ -13,6 +13,9 @@ The most important piece is the climate component with the `kiln` id, that is wh
 this module interacts with. How you then implement the `sensor` and `heat_output`
 doesn't really matter.
 
+Set `max_temperature` under `visual` to what your kiln can handle, schedules with a higher
+target are rejected. Without it ESPHome uses 30 degrees, which rejects every firing.
+
 Do keep a `timeout` filter on the sensor, like in the example. A broken thermocouple stops
 sending readings and without the filter the heater stays at its last output.
 
