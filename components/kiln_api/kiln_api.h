@@ -64,6 +64,8 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   int current_step = 0;
   // remaining hold in seconds, negative means no hold
   int remaining_hold = -1;
+  // seconds since the schedule finished, negative means not finished
+  int finished_ago = -1;
 };
 
 }  // namespace kiln_api

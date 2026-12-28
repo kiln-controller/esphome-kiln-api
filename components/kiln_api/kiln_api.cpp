@@ -54,7 +54,11 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
     // cancel current run and shutdown kiln
     // requests are not handled in the main loop, changes to the schedule and climate have to be
     this->defer([this]() {
-      ESP_LOGI(TAG, "Cancelled schedule %s, shutdown kiln", this->schedule_name.c_str());
+      if (this->finished_ago >= 0) {
+        ESP_LOGI(TAG, "Wiped the report of schedule %s", this->schedule_name.c_str());
+      } else {
+        ESP_LOGI(TAG, "Cancelled schedule %s, shutdown kiln", this->schedule_name.c_str());
+      }
       this->turn_off();
       this->reset_progress();
       this->send_state();
@@ -147,6 +151,7 @@ void KilnApi::reset_progress() {
   this->schedule_name = "";
   this->current_step = 0;
   this->remaining_hold = -1;
+  this->finished_ago = -1;
   this->runtime = 0;
   this->step_runtimes.clear();
 }
@@ -180,6 +185,7 @@ std::string KilnApi::get_state() {
     root["runtime"] = this->runtime;
     root["step_runtimes"] = this->step_runtimes;
     root["remaining_hold"] = this->remaining_hold;
+    root["finished_ago"] = this->finished_ago;
     root["start_temperature"] = this->schedule_start_temperature;
     root["temperature"] = this->kiln_->current_temperature;
     root["schedule"]["name"] = this->schedule_name;
@@ -193,12 +199,15 @@ void KilnApi::update() {
     return;
   }
 
-  // shutdown kiln when last step done
+  // shutdown kiln when last step done, the schedule is kept as a report until it is wiped
   if(this->current_step >= this->schedule.size()) {
-    ESP_LOGI(TAG, "Shutdown kiln");
-    this->turn_off();
-    this->reset_progress();
-    this->send_state();
+    this->finished_ago++;
+    // only once, the climate can be used for something else after this
+    if (this->finished_ago == 0) {
+      ESP_LOGI(TAG, "Shutdown kiln");
+      this->turn_off();
+      this->send_state();
+    }
     return;
   }
 

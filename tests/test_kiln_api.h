@@ -105,7 +105,9 @@ struct Kiln {
   }
 
   JsonDocument state() { return esphome::json::parse_json(this->api.get_state()); }
-  bool running() { return this->state()["schedule"]["steps"].size() > 0; }
+  // A finished schedule is kept until it is wiped
+  bool finished() { return this->state()["finished_ago"].as<int>() >= 0 && this->state()["finished_ago"].is<int>(); }
+  bool running() { return this->state()["schedule"]["steps"].size() > 0 && !this->finished(); }
 };
 
 // --- control loop ---
@@ -235,8 +237,64 @@ TEST(schedule_runs_to_the_end) {
   // 1 h heating, 10 min hold, 36 min cooling
   CHECK_NEAR(seconds, 3600 + 600 + 2160, 10);
   CHECK(kiln.climate.target_temperature == 0);
-  CHECK(kiln.state()["schedule"]["name"] == "");
-  CHECK(kiln.state()["runtime"] == 0);
+}
+
+TEST(finished_schedule_is_kept_until_it_is_wiped) {
+  Kiln kiln;
+  CHECK(kiln.state()["finished_ago"] == -1);
+  kiln.post(R"({"name":"report","schedule":[[3600,120,1],[3600,100,0]]})");
+  kiln.run(60);
+  CHECK(kiln.state()["finished_ago"] == -1);
+  for (int i = 0; i < 1000 && !kiln.finished(); i++)
+    kiln.run(1);
+  auto state = kiln.state();
+  CHECK(state["finished_ago"] == 0);
+  CHECK(state["step"] == 2);
+  const int runtime = state["runtime"];
+  CHECK_NEAR(runtime, 100 + 60 + 20, 5);
+
+  kiln.run(3600);
+  state = kiln.state();
+  CHECK(state["finished_ago"] == 3600);
+  CHECK(state["runtime"] == runtime);
+  CHECK(state["step_runtimes"].size() == 2);
+  CHECK(state["schedule"]["name"] == "report");
+  CHECK(state["schedule"]["steps"].size() == 2);
+
+  auto request = kiln.request(HTTP_DELETE);
+  CHECK(request->test_response != nullptr && request->test_response->code == 200);
+  state = kiln.state();
+  CHECK(state["finished_ago"] == -1);
+  CHECK(state["runtime"] == 0);
+  CHECK(state["schedule"]["name"] == "");
+  CHECK(state["schedule"]["steps"].size() == 0);
+}
+
+TEST(finished_schedule_leaves_the_climate_alone) {
+  Kiln kiln;
+  kiln.post(R"({"name":"done","schedule":[[3600,25,0]]})");
+  kiln.run(20);
+  CHECK(kiln.finished());
+  CHECK(kiln.climate.mode == esphome::climate::CLIMATE_MODE_OFF);
+  // For example to tune the PID
+  kiln.climate.make_call().set_mode(esphome::climate::CLIMATE_MODE_HEAT).set_target_temperature(42).perform();
+  kiln.run(60);
+  CHECK(kiln.climate.mode == esphome::climate::CLIMATE_MODE_HEAT);
+  CHECK(kiln.climate.target_temperature == 42);
+}
+
+TEST(new_schedule_replaces_a_finished_one) {
+  Kiln kiln;
+  kiln.post(R"({"name":"done","schedule":[[3600,25,0]]})");
+  kiln.run(20);
+  CHECK(kiln.finished());
+  CHECK(kiln.post(R"({"name":"next","schedule":[[3600,600,0]]})") == 200);
+  kiln.run(5);
+  auto state = kiln.state();
+  CHECK(state["finished_ago"] == -1);
+  CHECK(state["runtime"] == 5);
+  CHECK(state["schedule"]["name"] == "next");
+  CHECK(kiln.climate.mode == esphome::climate::CLIMATE_MODE_HEAT);
 }
 
 TEST(idle_does_not_change_the_target) {
@@ -579,9 +637,10 @@ TEST(state_is_sent_when_the_schedule_changes) {
   kiln.post(R"({"name":"finish","schedule":[[3600,25,0]]})");
   count = events->test_events.size();
   kiln.run(10);
-  CHECK(!kiln.running());
+  CHECK(kiln.finished());
   CHECK(events->test_events.size() == count + 1);
-  CHECK(last_schedule() == "");
+  CHECK(last_schedule() == "finish");
+  CHECK(esphome::json::parse_json(events->test_events.back().second)["finished_ago"] == 0);
 }
 
 // Runs before the other tests send events, once the real scheduler ran the state interval
