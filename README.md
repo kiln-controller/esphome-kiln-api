@@ -9,9 +9,15 @@ For the UI part see this repository:
 Start with the `example_kiln_api.yml` and update the D1/D2/D3/D4/D5 pins if needed
 on how you connected your heating element and the max6675.
 
-The most important piece is the climate component with the `kiln` id, that is where
-this module interacts with. How you then implement the `sensor` and `heat_output`
-doesn't really matter.
+The most important piece is the PID climate component, that is where this module interacts
+with. How you then implement the `sensor` and `heat_output` doesn't really matter.
+
+The PID climate is found automatically. If you have more than one, set the id of the one to use:
+
+```yaml
+kiln_api:
+  kiln: my_kiln
+```
 
 Set `max_temperature` under `visual` to what your kiln can handle, schedules with a higher
 target are rejected. The config is not valid without it.

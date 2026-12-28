@@ -64,7 +64,7 @@ sensor:
 
 climate:
   - platform: pid
-    id: kiln  # DO NOT CHANGE: hardcoded referenced in kiln_api
+    id: kiln
     name: Kiln
     sensor: kiln_temperature
     default_target_temperature: "0"
