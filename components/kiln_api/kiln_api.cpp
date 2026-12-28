@@ -69,6 +69,10 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
         if (step.size() != 3 || !step[0].is<float>() || !step[1].is<float>() || !step[2].is<float>()) {
           return false;
         }
+        // without a ramp the target is never reached and the kiln stays at its current temperature
+        if (step[0].as<int>() <= 0) {
+          return false;
+        }
         steps.push_back({step[0].as<int>(), step[1].as<int>(), step[2].as<int>()});
       }
       return !steps.empty();
@@ -76,7 +80,7 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
     if (!valid) {
       ESP_LOGW(TAG, "Rejected invalid schedule");
       request->send(400, "application/json",
-                    "{\"status\": \"error\", \"reason\": \"expected a name and a schedule with [ramp, target, hold] steps\"}");
+                    "{\"status\": \"error\", \"reason\": \"expected a name and a schedule with [ramp, target, hold] steps, ramp at least 1\"}");
       return;
     }
 

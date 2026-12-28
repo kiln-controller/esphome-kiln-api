@@ -333,6 +333,8 @@ TEST(step_with_null_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[
 // A step without a ramp never reaches its target. The UI adds new steps as [0,0,0].
 TEST(zero_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[100,1000,1],[0,0,0]]})", 400); }
 TEST(negative_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[-100,1000,1]]})", 400); }
+// Steps are stored as whole numbers, so this would become 0
+TEST(ramp_below_one_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[0.5,1000,1]]})", 400); }
 
 // The size comes from the client and the ESP8266 only has a few dozen kB of free memory
 TEST(oversized_body_is_rejected) {
