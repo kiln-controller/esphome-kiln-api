@@ -74,6 +74,7 @@ struct Kiln {
   std::unique_ptr<AsyncWebServerRequest> request(WebRequestMethod method, std::string body = "",
                                                  size_t chunk_size = 1460) {
     auto request = std::make_unique<AsyncWebServerRequest>(method, "/kiln/schedule");
+    request->test_content_length = body.size();
     for (size_t index = 0; index < body.size(); index += chunk_size) {
       const size_t len = std::min(chunk_size, body.size() - index);
       this->api.handleBody(request.get(), reinterpret_cast<uint8_t *>(&body[index]), len, index, body.size());
@@ -332,6 +333,23 @@ TEST(negative_ramp_is_rejected) { check_rejected(R"({"name":"bad","schedule":[[-
 // The size comes from the client and the ESP8266 only has a few dozen kB of free memory
 TEST(oversized_body_is_rejected) {
   check_rejected(R"({"name":")" + std::string(16384, 'x') + R"(","schedule":[[100,600,5]]})", 413);
+}
+
+// With chunked encoding the total size is a header from the client, so more data can follow
+TEST(body_larger_than_announced_is_rejected) {
+  Kiln kiln;
+  std::string body = R"({"name":"bad","schedule":[[100,600,5]]})";
+  const size_t announced = body.size();
+  body += std::string(100, ' ');
+  auto *data = reinterpret_cast<uint8_t *>(&body[0]);
+  AsyncWebServerRequest request(HTTP_POST, "/kiln/schedule");
+  request.test_content_length = announced;
+  const int errors_before = memory_errors;
+  kiln.api.handleBody(&request, data, announced, 0, announced);
+  kiln.api.handleBody(&request, data + announced, 100, announced, announced);
+  CHECK(memory_errors == errors_before);
+  kiln.api.handleRequest(&request);
+  CHECK(!kiln.running());
 }
 
 // --- state events ---

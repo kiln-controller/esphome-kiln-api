@@ -44,6 +44,7 @@ class AsyncWebServerRequest {
 
   WebRequestMethod method() const { return this->method_; }
   String url() const { return {this->url_}; }
+  size_t contentLength() const { return this->test_content_length; }
 
   AsyncWebServerResponse *beginResponse(int code) {
     auto *response = new AsyncWebServerResponse();
@@ -62,6 +63,7 @@ class AsyncWebServerRequest {
   }
 
   void *_tempObject{nullptr};
+  size_t test_content_length{0};
   AsyncWebServerResponse *test_response{nullptr};
 
  private:

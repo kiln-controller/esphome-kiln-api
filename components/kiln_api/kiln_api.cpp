@@ -8,6 +8,9 @@ namespace kiln_api {
 
 static const char *TAG = "kiln_api_0.1.0";
 
+// largest request body in bytes, room for about 200 steps
+static const size_t MAX_BODY_SIZE = 4096;
+
 void KilnApi::setup() {
   base_->add_handler(this);
   base_->add_handler(&this->kiln_state_);
@@ -45,6 +48,11 @@ void KilnApi::handle_schedule_request(AsyncWebServerRequest *request) {
     request->send(200, "application/json", "{\"status\": \"ok\"}");
 
   } else if (request->method() == HTTP_POST) {
+    if (request->contentLength() > MAX_BODY_SIZE) {
+      request->send(413, "application/json", "{\"status\": \"error\", \"reason\": \"schedule too large\"}");
+      return;
+    }
+
     // reset current progress
     this->reset_progress();
 
@@ -95,13 +103,20 @@ void KilnApi::handleRequest(AsyncWebServerRequest *request) {
 }
 
 void KilnApi::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
-  // https://github.com/me-no-dev/ESPAsyncWebServer/blob/f71e3d427b5be9791a8a2c93cf8079792c3a9a26/src/AsyncJson.h#L241
-  if (total > 0 && request->_tempObject == NULL) {
-    request->_tempObject = malloc(total);
+  // https://github.com/ESP32Async/ESPAsyncWebServer/blob/v3.12.1/src/AsyncJson.cpp#L196
+  if (index == 0 && total > 0 && total <= MAX_BODY_SIZE && request->_tempObject == NULL) {
+    request->_tempObject = calloc(total + 1, 1);  // one extra to keep the string terminated
   }
-  if (request->_tempObject != NULL) {
-    memcpy((uint8_t*)(request->_tempObject) + index, data, len);
+  if (request->_tempObject == NULL) {
+    return;
   }
+  // the total of a chunked request comes from a header, the client can send more than that
+  if (index > total || len > total - index) {
+    free(request->_tempObject);
+    request->_tempObject = NULL;
+    return;
+  }
+  memcpy((uint8_t*)(request->_tempObject) + index, data, len);
 }
 
 bool KilnApi::isRequestHandlerTrivial() const { return false; }
