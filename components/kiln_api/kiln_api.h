@@ -18,6 +18,8 @@ class KilnApi : public PollingComponent, public AsyncWebHandler {
   void setup() override;
   void update() override;
   void dump_config() override;
+  // after the climate (DATA) restored its state, before the network is up
+  float get_setup_priority() const override { return setup_priority::PROCESSOR; }
 
   void set_request_handler(RequestHandler *handler) { handler_ = handler; };
   bool canHandle(AsyncWebServerRequest *request) const override;

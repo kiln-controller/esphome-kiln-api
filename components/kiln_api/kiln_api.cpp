@@ -13,6 +13,9 @@ static const char *TAG = "kiln_api_0.1.0";
 static const size_t MAX_BODY_SIZE = 4096;
 
 void KilnApi::setup() {
+  // the climate restores its last target after a reboot, but the schedule is gone
+  this->turn_off();
+
   base_->add_handler(this);
   base_->add_handler(&this->kiln_state_);
 
