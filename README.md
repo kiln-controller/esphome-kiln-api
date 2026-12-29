@@ -1,4 +1,4 @@
-# ESPHome Kiln API
+# <picture><source media="(prefers-color-scheme: dark)" srcset=".github/kiln-logo-dark.svg"><img src=".github/kiln-logo.svg" alt="" height="40" align="center"></picture> ESPHome Kiln API
 
 ESP based controller to control a Kiln and program firing schedules.
 For the UI part see this repository:
